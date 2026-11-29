@@ -1,0 +1,116 @@
+name: AgentPager
+options:
+  bundleIdPrefix: com.agentgrid
+  deploymentTarget:
+    iOS: "17.0"
+  xcodeVersion: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.3.2"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+targets:
+  AgentPager:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: AgentPager
+        excludes:
+          - Resources/Info.plist
+    info:
+      path: AgentPager/Resources/Info.plist
+      properties:
+        CFBundleDevelopmentRegion: zh_CN
+        CFBundleDisplayName: AgentPager
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleURLTypes:
+          - CFBundleTypeRole: Editor
+            CFBundleURLName: com.agentgrid.mobile
+            CFBundleURLSchemes:
+              - agentpager
+        LSRequiresIPhoneOS: true
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+          NSAllowsLocalNetworking: true
+        NSBonjourServices:
+          - _agentgrid._tcp
+        NSCameraUsageDescription: 用于扫描电脑端 AgentPager Bridge 显示的配对二维码。
+        NSLocalNetworkUsageDescription: 用于通过局域网实时连接电脑上的 AgentPager Bridge 同步 AI Agent 状态。
+        UIAppFonts:
+          - fusion_pixel_12px_zh_hans.ttf
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        UIRequiresFullScreen: true
+        UIStatusBarHidden: true
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIUserInterfaceStyle: Dark
+        UIViewControllerBasedStatusBarAppearance: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.agentgrid.mobile
+        PRODUCT_NAME: AgentPager
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        INFOPLIST_FILE: AgentPager/Resources/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        SWIFT_STRICT_CONCURRENCY: complete
+        TARGETED_DEVICE_FAMILY: "1,2"
+  AgentPagerTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: AgentPagerTests
+    dependencies:
+      - target: AgentPager
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.agentgrid.mobile.tests
+        SWIFT_STRICT_CONCURRENCY: complete
+        GENERATE_INFOPLIST_FILE: YES
+  AgentPagerUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: AgentPagerUITests
+    dependencies:
+      - target: AgentPager
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.agentgrid.mobile.uitests
+        TEST_TARGET_NAME: AgentPager
+        SWIFT_STRICT_CONCURRENCY: complete
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  AgentPager:
+    build:
+      targets:
+        AgentPager: all
+        AgentPagerTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - AgentPagerTests
+        - AgentPagerUITests
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release
