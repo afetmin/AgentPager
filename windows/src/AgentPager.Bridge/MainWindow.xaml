@@ -299,6 +299,31 @@
                                Text="Bridge 不在线时 Hook 自动放行，不会阻塞 Claude Code。"/>
                 </StackPanel>
             </TabItem>
+
+            <TabItem Header="ANTIGRAVITY">
+                <StackPanel Margin="28">
+                    <TextBlock Text="Antigravity 生命周期 Hook" FontSize="18" FontWeight="Bold"
+                               Foreground="#4ADE80"/>
+                    <Border Margin="0,18,0,0" Padding="18" Background="#090D12"
+                            BorderBrush="{StaticResource Border}" BorderThickness="1">
+                        <StackPanel>
+                            <DockPanel>
+                                <TextBlock Text="配置状态"/>
+                                <TextBlock x:Name="AntigravityHookStatusText" DockPanel.Dock="Right"
+                                           Foreground="#4ADE80" FontWeight="Bold"/>
+                            </DockPanel>
+                            <TextBlock Margin="0,18,0,0" Foreground="{StaticResource Muted}" TextWrapping="Wrap"
+                                       Text="向 ~/.gemini/config/hooks.json 写入生命周期 Hook，覆盖开始、推理、工具与完成事件；保留现有命名 Hook 并自动备份。"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,18,0,0">
+                                <Button Content="安装或修复" Click="InstallAntigravityHook_Click"/>
+                                <Button Content="卸载" BorderBrush="#FF5D72" Click="UninstallAntigravityHook_Click"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Margin="0,18,0,0" Foreground="{StaticResource Muted}" TextWrapping="Wrap"
+                               Text="Bridge 不在线时 Hook 自动返回放行 JSON，不会阻塞 Antigravity。"/>
+                </StackPanel>
+            </TabItem>
         </TabControl>
 
         <Border Grid.Row="4" Padding="11,8" Background="{StaticResource Surface}"

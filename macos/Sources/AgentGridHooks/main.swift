@@ -36,9 +36,10 @@ struct AgentPagerHooksCommand {
         let source = resolveSource(from: CommandLine.arguments)
         let input = FileHandle.standardInput.readDataToEndOfFile()
 
-        // 按来源解码载荷，仅用于判断事件类型以设置等待时长；
+        // 按来源解码载荷，仅用于判断事件类型以设置等待时长与离线放行响应；
         // 解析失败时保持 fail-open，不能阻塞 Agent。
         let isPermission: Bool
+        var antigravityEvent: AntigravityHookEvent?
         switch source {
         case .claude:
             let payload = try? JSONDecoder().decode(ClaudeHookPayload.self, from: input)
@@ -46,6 +47,10 @@ struct AgentPagerHooksCommand {
         case .codex:
             let payload = try? JSONDecoder().decode(CodexHookPayload.self, from: input)
             isPermission = payload?.hookEventName == .permissionRequest
+        case .antigravity:
+            let payload = try? JSONDecoder().decode(AntigravityHookPayload.self, from: input)
+            antigravityEvent = payload?.event
+            isPermission = false
         }
 
         let line = wrapInEnvelope(input: input, source: source)
@@ -72,7 +77,7 @@ struct AgentPagerHooksCommand {
                         clientState.finish()
                     }
                 })
-            case .failed, .cancelled:
+            case .waiting, .failed, .cancelled:
                 clientState.finish()
             default:
                 break
@@ -88,7 +93,17 @@ struct AgentPagerHooksCommand {
         let response = clientState.wait(until: timeout)
         connection.cancel()
 
-        if !response.isEmpty {
+        if source == .antigravity {
+            let trimmed = String(data: response, encoding: .utf8)?
+                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if trimmed.isEmpty {
+                FileHandle.standardOutput.write(
+                    AntigravityHookOutput.defaultResponse(for: antigravityEvent)
+                )
+            } else {
+                FileHandle.standardOutput.write(response)
+            }
+        } else if !response.isEmpty {
             FileHandle.standardOutput.write(response)
         }
     }

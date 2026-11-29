@@ -110,6 +110,35 @@ public sealed class TaskCatalog
         return true;
     }
 
+    public bool Accept(AntigravityHookPayload hook, DateTimeOffset? receivedAt = null)
+    {
+        var now = receivedAt ?? DateTimeOffset.UtcNow;
+        var existing = _tasks.FirstOrDefault(task => task.Id == hook.ConversationID);
+        Upsert(AntigravityEventReducer.Reduce(hook, existing, now));
+        switch (hook.HookEventName)
+        {
+            case "PreToolUse":
+                if (AntigravityEventReducer.IsAnswerTool(hook.ToolCall?.Name))
+                    _requests[hook.ConversationID] = new(
+                        hook.ConversationID,
+                        PendingRequestKind.Question,
+                        AntigravityEventReducer.Summary(hook.ToolCall?.Args) ?? hook.ToolCall?.Name,
+                        []);
+                else if (_tasks.First(task => task.Id == hook.ConversationID).Lifecycle == AgentLifecycle.Running)
+                    _requests.Remove(hook.ConversationID);
+                break;
+            case "Stop":
+                _requests.Remove(hook.ConversationID);
+                break;
+            default:
+                if (_tasks.First(task => task.Id == hook.ConversationID).Lifecycle == AgentLifecycle.Running)
+                    _requests.Remove(hook.ConversationID);
+                break;
+        }
+        Changed();
+        return true;
+    }
+
     public bool Accept(IEnumerable<CodexRolloutSignal> values)
     {
         var changed = false;
@@ -467,7 +496,7 @@ public static class CodexEventReducer
     }
 
     private static bool IsCommandTool(string value) =>
-        new[] { "exec", "exec_command", "terminal_interaction", "bash", "shell", "apply_patch" }
+        new[] { "exec", "exec_command", "run_command", "terminal_interaction", "bash", "shell", "apply_patch" }
             .Contains(value.Split('.').Last().ToLowerInvariant());
 }
 
@@ -649,6 +678,190 @@ public static class ClaudeEventReducer
             CompletedAt = null,
             Capabilities = [],
         };
+    }
+
+    private static string? DisplayValue(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.String => value.GetString(),
+        JsonValueKind.Number => value.GetRawText(),
+        JsonValueKind.True => "true",
+        JsonValueKind.False => "false",
+        JsonValueKind.Null => "null",
+        _ => null,
+    };
+
+    private static string? Normalize(string? value)
+    {
+        if (value is null) return null;
+        var result = string.Join(' ', value.Replace('\n', ' ')
+            .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return result.Length == 0 ? null : result;
+    }
+}
+
+public static class AntigravityEventReducer
+{
+    public static TaskSnapshot Reduce(AntigravityHookPayload hook, TaskSnapshot? existing, DateTimeOffset now)
+    {
+        var task = existing ?? new(
+            hook.ConversationID,
+            AgentSource.Antigravity,
+            hook.ProjectName,
+            hook.ProjectName,
+            null, null, null, [],
+            AgentLifecycle.Starting, null,
+            now, now, null,
+            false, false, false, []);
+        task = task with { ProjectName = hook.ProjectName, UpdatedAt = now };
+        task = ApplyUserInput(task, hook.LastUserInput, existing is null);
+
+        switch (hook.HookEventName)
+        {
+            case "SessionStart":
+                return task with
+                {
+                    Lifecycle = AgentLifecycle.Starting,
+                    Activity = AgentActivity.Thinking,
+                    CompletedAt = null,
+                    Capabilities = [],
+                };
+            case "PreInvocation":
+            case "PostInvocation":
+                return task with
+                {
+                    Lifecycle = AgentLifecycle.Running,
+                    Activity = AgentActivity.Thinking,
+                    CompletedAt = null,
+                    Capabilities = [],
+                };
+            case "PreToolUse":
+            {
+                var toolName = hook.ToolCall?.Name;
+                var detail = Summary(hook.ToolCall?.Args);
+                var waitingAnswer = IsAnswerTool(toolName);
+                return task with
+                {
+                    Lifecycle = waitingAnswer ? AgentLifecycle.WaitingAnswer : AgentLifecycle.Running,
+                    Activity = waitingAnswer ? AgentActivity.Thinking : ActivityFor(toolName, detail),
+                    LatestStep = CodexEventReducer.LatestStep(toolName, detail),
+                    CompletedAt = null,
+                    Capabilities = [],
+                };
+            }
+            case "PostToolUse":
+                return task with
+                {
+                    Lifecycle = AgentLifecycle.Running,
+                    Activity = AgentActivity.Thinking,
+                    LatestStep = task.LatestStep ?? CodexEventReducer.LatestStep(hook.ToolCall?.Name, Summary(hook.ToolCall?.Args)),
+                    CompletedAt = null,
+                    Capabilities = [],
+                };
+            case "Stop":
+                return task with
+                {
+                    Lifecycle = StopLifecycle(hook, task.Lifecycle),
+                    Activity = null,
+                    CompletedAt = now,
+                    IsUnread = true,
+                    Capabilities = [],
+                };
+            default:
+                return task with { UpdatedAt = now };
+        }
+    }
+
+    public static bool IsAnswerTool(string? toolName) =>
+        toolName is not null &&
+        (toolName.Equals("ask_question", StringComparison.OrdinalIgnoreCase) ||
+         toolName.Equals("ask_user_question", StringComparison.OrdinalIgnoreCase));
+
+    public static string? Summary(JsonElement? args)
+    {
+        if (args is null) return null;
+        var value = args.Value;
+        if (value.ValueKind != JsonValueKind.Object)
+            return DisplayValue(value);
+        if (value.TryGetProperty("questions", out var questions) &&
+            questions.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in questions.EnumerateArray())
+            {
+                if (item.ValueKind == JsonValueKind.Object &&
+                    item.TryGetProperty("question", out var questionVal) &&
+                    DisplayValue(questionVal) is { Length: > 0 } questionText &&
+                    !string.IsNullOrWhiteSpace(questionText))
+                    return questionText;
+            }
+        }
+        foreach (var key in new[]
+        {
+            "CommandLine", "toolSummary", "Path", "Query", "Role", "Prompt",
+            "Url", "Target", "Description", "ToolName",
+            "question", "command", "file_path", "path", "pattern",
+            "query", "prompt", "description", "url",
+        })
+        {
+            if (value.TryGetProperty(key, out var child) &&
+                DisplayValue(child) is { Length: > 0 } text &&
+                !string.IsNullOrWhiteSpace(text))
+                return text;
+        }
+        return null;
+    }
+
+    public static AgentActivity ActivityFor(string? toolName, string? commandDetail = null)
+    {
+        var name = toolName?.ToLowerInvariant() ?? string.Empty;
+        if (name == "run_command" && !string.IsNullOrWhiteSpace(commandDetail))
+        {
+            var detail = commandDetail.ToLowerInvariant();
+            if (detail.Contains("test") || detail.Contains("pytest") ||
+                detail.Contains("gradlew") || detail.Contains("xcodebuild"))
+                return AgentActivity.Testing;
+            return AgentActivity.Executing;
+        }
+        if (name is "invoke_subagent" or "send_message" or "swarm")
+            return AgentActivity.Delegating;
+        return CodexEventReducer.ActivityFor(toolName);
+    }
+
+    private static TaskSnapshot ApplyUserInput(TaskSnapshot task, string? rawPrompt, bool isNew)
+    {
+        var normalized = Normalize(rawPrompt);
+        if (normalized is null) return task;
+        return task with
+        {
+            UserPrompt = normalized,
+            Title = isNew || task.Title == task.ProjectName
+                ? CodexEventReducer.Title(task.ProjectName, normalized)
+                : task.Title,
+        };
+    }
+
+    private static AgentLifecycle StopLifecycle(AntigravityHookPayload hook, AgentLifecycle current)
+    {
+        if (current == AgentLifecycle.Interrupted) return AgentLifecycle.Interrupted;
+        var reason = hook.TerminationReason?.Trim().ToUpperInvariant() ?? string.Empty;
+        if (reason.Length > 0)
+        {
+            switch (reason)
+            {
+                case "NO_TOOL_CALL":
+                case "INJECTED_RESPONSE":
+                    return AgentLifecycle.Succeeded;
+                case "USER_CANCELED":
+                case "ERROR":
+                case "MAX_INVOCATIONS":
+                case "MAX_FORCED_INVOCATIONS":
+                case "MAX_TOKEN_BUDGET_EXCEEDED":
+                case "TERMINAL_CUSTOM_HOOK":
+                    return AgentLifecycle.Interrupted;
+            }
+        }
+        return !string.IsNullOrWhiteSpace(hook.Error)
+            ? AgentLifecycle.Interrupted
+            : AgentLifecycle.Succeeded;
     }
 
     private static string? DisplayValue(JsonElement value) => value.ValueKind switch

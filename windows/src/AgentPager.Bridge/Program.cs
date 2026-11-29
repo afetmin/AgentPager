@@ -40,6 +40,8 @@ internal static class HookClient
     public static async Task<int> RunAsync(string[] args)
     {
         var source = ResolveSource(args);
+        string? antigravityEventName = null;
+        var wroteResponse = false;
         try
         {
             using var input = Console.OpenStandardInput();
@@ -47,10 +49,15 @@ internal static class HookClient
             await input.CopyToAsync(memory);
             var payloadData = memory.ToArray();
 
-            // 按来源解码载荷，仅用于判断事件类型以设置等待时长；解析失败保持 fail-open。
-            var isPermission = source == HookSource.Claude
-                ? IsClaudePermission(payloadData)
-                : IsCodexPermission(payloadData);
+            // 按来源解码载荷，仅用于判断事件类型以设置等待时长与离线放行响应；解析失败保持 fail-open。
+            if (source == HookSource.Antigravity)
+                antigravityEventName = ResolveAntigravityEventName(payloadData);
+            var isPermission = source switch
+            {
+                HookSource.Claude => IsClaudePermission(payloadData),
+                HookSource.Codex => IsCodexPermission(payloadData),
+                _ => false,
+            };
 
             var envelope = WrapInEnvelope(payloadData, source);
             using var client = new TcpClient();
@@ -77,13 +84,23 @@ internal static class HookClient
             }
             if (response.Length > 0)
             {
-                response.Position = 0;
-                await response.CopyToAsync(Console.OpenStandardOutput());
+                var responseBytes = response.ToArray();
+                if (source != HookSource.Antigravity ||
+                    !string.IsNullOrWhiteSpace(Encoding.UTF8.GetString(responseBytes)))
+                {
+                    await Console.OpenStandardOutput().WriteAsync(responseBytes);
+                    wroteResponse = true;
+                }
             }
         }
         catch (Exception error) when (error is IOException or SocketException or OperationCanceledException or JsonException)
         {
             // Hook 必须 fail-open，Bridge 不可用不能阻塞 Agent。
+        }
+        if (source == HookSource.Antigravity && !wroteResponse)
+        {
+            await Console.OpenStandardOutput().WriteAsync(
+                AntigravityHookOutput.DefaultResponse(antigravityEventName));
         }
         return 0;
     }
@@ -119,6 +136,16 @@ internal static class HookClient
         catch (JsonException) { return false; }
     }
 
+    private static string? ResolveAntigravityEventName(byte[] payloadData)
+    {
+        try
+        {
+            var payload = JsonSerializer.Deserialize<AntigravityHookPayload>(payloadData, WireJson.Options);
+            return payload?.HookEventName;
+        }
+        catch (JsonException) { return null; }
+    }
+
     /// <summary>把原始 Hook 载荷包进 {hook_source, payload} 信封。</summary>
     private static byte[] WrapInEnvelope(byte[] payloadData, HookSource source)
     {
@@ -148,6 +175,8 @@ internal static class Maintenance
         try { _ = new CodexHookConfiguration().Uninstall(); }
         catch { ok = 1; }
         try { _ = new ClaudeHookConfiguration().Uninstall(); }
+        catch { ok = 1; }
+        try { _ = new AntigravityHookConfiguration().Uninstall(); }
         catch { ok = 1; }
         try { StartupRegistration.Disable(); }
         catch { ok = 1; }

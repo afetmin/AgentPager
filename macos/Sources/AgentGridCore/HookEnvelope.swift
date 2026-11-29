@@ -1,9 +1,10 @@
 import Foundation
 
-/// 标记 Hook 载荷来源，用于在桥接服务器与权限裁决间区分 Codex / Claude。
+/// 标记 Hook 载荷来源，用于在桥接服务器与权限裁决间区分 Codex / Claude / Antigravity。
 public enum HookSource: String, Codable, Sendable, Equatable {
     case codex
     case claude
+    case antigravity
 }
 
 /// Hook CLI 与 `HookBridgeServer` 之间的传输信封。

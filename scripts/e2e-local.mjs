@@ -13,7 +13,12 @@ const hookArguments = process.env.AGENTPAGER_HOOK_ARGUMENTS
   : [];
 const hookSource = process.env.AGENTPAGER_HOOK_SOURCE ?? "codex";
 const isClaude = hookSource === "claude";
-const hookArgs = isClaude ? [...hookArguments, "--source", "claude"] : hookArguments;
+const isAntigravity = hookSource === "antigravity";
+const hookArgs = isClaude
+  ? [...hookArguments, "--source", "claude"]
+  : isAntigravity
+    ? [...hookArguments, "--source", "antigravity"]
+    : hookArguments;
 const pairingURL =
   process.env.AGENTPAGER_PAIRING_URL ?? "http://127.0.0.1:49362/pairing";
 const pairing = await fetch(pairingURL).then((response) => {
@@ -44,24 +49,46 @@ const timeout = setTimeout(() => {
 }, Number(process.env.AGENTPAGER_E2E_TIMEOUT_MS ?? 5_000));
 
 socket.addEventListener("open", () => {
-  const events = [
-    {
-      cwd: root,
-      hook_event_name: "SessionStart",
-      session_id: taskID,
-      source: "cli",
-      model: "e2e",
-    },
-    {
-      cwd: root,
-      hook_event_name: "PreToolUse",
-      session_id: taskID,
-      source: "cli",
-      tool_name: "apply_patch",
-      tool_use_id: "tool-e2e",
-      tool_input: { description: "本地端到端状态验证" },
-    },
-  ];
+  const events = isAntigravity
+    ? [
+        {
+          conversationId: taskID,
+          cwd: root,
+          workspacePaths: [root],
+          hookEventName: "SessionStart",
+          lastUserInput: "本地端到端状态验证",
+          modelName: "e2e",
+        },
+        {
+          conversationId: taskID,
+          cwd: root,
+          workspacePaths: [root],
+          hookEventName: "PreToolUse",
+          toolCall: {
+            id: "tool-e2e",
+            name: "edit_file",
+            args: { Path: `${root}/README.md` },
+          },
+        },
+      ]
+    : [
+        {
+          cwd: root,
+          hook_event_name: "SessionStart",
+          session_id: taskID,
+          source: "cli",
+          model: "e2e",
+        },
+        {
+          cwd: root,
+          hook_event_name: "PreToolUse",
+          session_id: taskID,
+          source: "cli",
+          tool_name: "apply_patch",
+          tool_use_id: "tool-e2e",
+          tool_input: { description: "本地端到端状态验证" },
+        },
+      ];
 
   for (const event of events) {
     const result = spawnSync(hookExecutable, hookArgs, {
@@ -72,6 +99,14 @@ socket.addEventListener("open", () => {
       clearTimeout(timeout);
       socket.close();
       throw new Error(result.stderr || `Hook 退出码 ${result.status}`);
+    }
+    if (isAntigravity) {
+      const parsed = JSON.parse(result.stdout.trim());
+      if (event.hookEventName === "PreToolUse" && parsed.decision !== "allow") {
+        clearTimeout(timeout);
+        socket.close();
+        throw new Error(`Antigravity PreToolUse 未返回 decision=allow：${result.stdout}`);
+      }
     }
   }
 });
@@ -158,13 +193,24 @@ function sendApproval() {
 
 function sendStop() {
   stopSent = true;
+  const payload = isAntigravity
+    ? {
+        conversationId: taskID,
+        cwd: root,
+        workspacePaths: [root],
+        hookEventName: "Stop",
+        terminationReason: "NO_TOOL_CALL",
+        error: "",
+        fullyIdle: true,
+      }
+    : {
+        cwd: root,
+        hook_event_name: "Stop",
+        session_id: taskID,
+        source: "cli",
+      };
   const result = spawnSync(hookExecutable, hookArgs, {
-    input: JSON.stringify({
-      cwd: root,
-      hook_event_name: "Stop",
-      session_id: taskID,
-      source: "cli",
-    }),
+    input: JSON.stringify(payload),
     encoding: "utf8",
   });
   if (result.status !== 0) {
@@ -172,17 +218,16 @@ function sendStop() {
     socket.close();
     throw new Error(result.stderr || `结束 Hook 退出码 ${result.status}`);
   }
+  if (isAntigravity) {
+    JSON.parse(result.stdout.trim());
+  }
 }
 
 function maybeFinish() {
-  if (
-    completed ||
-    livenessCheckStarted ||
-    !sawRunning ||
-    !sawApproval ||
-    !controlAccepted ||
-    !permissionAllowed
-  ) {
+  if (completed || livenessCheckStarted || !sawRunning) {
+    return;
+  }
+  if (!isAntigravity && (!sawApproval || !controlAccepted || !permissionAllowed)) {
     return;
   }
   if (!stopSent) {
@@ -203,7 +248,11 @@ function maybeFinish() {
         throw new Error(`Bridge 返回 ${response.status}`);
       }
       completed = true;
-      console.log("端到端通过：状态同步、反向审批、结束收敛与关闭帧存活");
+      console.log(
+        isAntigravity
+          ? "端到端通过：Antigravity 状态同步、stdout JSON 契约、结束收敛与关闭帧存活"
+          : "端到端通过：状态同步、反向审批、结束收敛与关闭帧存活",
+      );
     } catch (error) {
       console.error(`Bridge 在关闭帧后退出：${error.message}`);
       process.exitCode = 1;
@@ -226,9 +275,14 @@ socket.addEventListener("message", (event) => {
   }
 
   const task = envelope.payload.tasks.find((candidate) => candidate.id === taskID);
+  if (isAntigravity && task && task.source !== "antigravity") {
+    clearTimeout(timeout);
+    socket.close();
+    throw new Error(`期望 source=antigravity，实际收到 ${task.source}`);
+  }
   if (task?.lifecycle === "running" && task?.activity === "editing") {
     sawRunning = true;
-    if (!permissionStarted) {
+    if (!isAntigravity && !permissionStarted) {
       startPermissionRequest();
     }
   }

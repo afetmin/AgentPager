@@ -9,6 +9,7 @@ public sealed record BridgeViewState(
     int PhoneCount,
     bool HookInstalled,
     bool ClaudeHookInstalled,
+    bool AntigravityHookInstalled,
     DateTimeOffset? LastHookAt,
     string? LastError,
     string PairingText,
@@ -35,6 +36,7 @@ public sealed class BridgeRuntime : IAsyncDisposable
     private readonly CodexUsageLoader _usageLoader = new();
     private readonly CodexHookConfiguration _hookConfiguration = new();
     private readonly ClaudeHookConfiguration _claudeHookConfiguration = new();
+    private readonly AntigravityHookConfiguration _antigravityHookConfiguration = new();
     private readonly ReplayGuard _replayGuard = new();
     private readonly byte[] _pairingSecret;
     private readonly TaskCatalog _catalog;
@@ -164,6 +166,38 @@ public sealed class BridgeRuntime : IAsyncDisposable
         PublishState();
     }
 
+    public void InstallAntigravityHook()
+    {
+        try
+        {
+            var result = _antigravityHookConfiguration.Install(Environment.ProcessPath!);
+            _log.Write("INFO", result.Changed ? "Antigravity Hook 已安装。" : "Antigravity Hook 已是最新状态。");
+            _lastError = null;
+        }
+        catch (Exception error)
+        {
+            _lastError = $"安装 Antigravity Hook 失败：{error.Message}";
+            _log.Write("ERROR", _lastError);
+        }
+        PublishState();
+    }
+
+    public void UninstallAntigravityHook()
+    {
+        try
+        {
+            _ = _antigravityHookConfiguration.Uninstall();
+            _lastError = null;
+            _log.Write("INFO", "Antigravity Hook 已移除。");
+        }
+        catch (Exception error)
+        {
+            _lastError = $"卸载 Antigravity Hook 失败：{error.Message}";
+            _log.Write("ERROR", _lastError);
+        }
+        PublishState();
+    }
+
     public void SelectAddress(string address)
     {
         if (_networks.All(value => value.Address != address)) return;
@@ -205,6 +239,7 @@ public sealed class BridgeRuntime : IAsyncDisposable
                         {
                             HookEnvelope.Codex codex => HandleCodexHook(codex.Hook),
                             HookEnvelope.Claude claude => _catalog.Accept(claude.Hook),
+                            HookEnvelope.Antigravity agy => _catalog.Accept(agy.Hook),
                             _ => false,
                         };
                         break;
@@ -347,6 +382,7 @@ public sealed class BridgeRuntime : IAsyncDisposable
         _phoneCount,
         _hookConfiguration.IsInstalled(),
         _claudeHookConfiguration.IsInstalled(),
+        _antigravityHookConfiguration.IsInstalled(),
         _lastHookAt,
         _lastError,
         PairingText(),

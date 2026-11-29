@@ -84,6 +84,7 @@ public sealed class HookTcpServer(Func<HookEnvelope, Task> hookHandler, DailyFil
             {
                 HookEnvelope.Codex codex => codex.Hook.SessionID,
                 HookEnvelope.Claude claude => claude.Hook.SessionID,
+                HookEnvelope.Antigravity agy => agy.Hook.ConversationID,
                 _ => null,
             };
             if (sessionID is null) { client.Dispose(); return; }
@@ -98,7 +99,10 @@ public sealed class HookTcpServer(Func<HookEnvelope, Task> hookHandler, DailyFil
             }
 
             await hookHandler(envelope);
-            await stream.WriteAsync("\n"u8.ToArray(), cancellationToken);
+            var ack = envelope is HookEnvelope.Antigravity antigravity
+                ? AntigravityHookOutput.DefaultResponse(antigravity.Hook.HookEventName)
+                : "\n"u8.ToArray();
+            await stream.WriteAsync(ack, cancellationToken);
             client.Dispose();
         }
         catch (Exception error) when (error is IOException or JsonException or OperationCanceledException)
@@ -127,6 +131,9 @@ public sealed class HookTcpServer(Func<HookEnvelope, Task> hookHandler, DailyFil
                 : null,
             HookSource.Claude => JsonSerializer.Deserialize<ClaudeHookPayload>(payloadNode, WireJson.Options) is { } claude
                 ? new HookEnvelope.Claude(claude)
+                : null,
+            HookSource.Antigravity => JsonSerializer.Deserialize<AntigravityHookPayload>(payloadNode, WireJson.Options) is { } agy
+                ? new HookEnvelope.Antigravity(agy)
                 : null,
             _ => null,
         };

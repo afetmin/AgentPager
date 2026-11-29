@@ -147,6 +147,7 @@ public enum CodexEventReducer {
         return [
             "exec",
             "exec_command",
+            "run_command",
             "terminal_interaction",
             "bash",
             "shell",

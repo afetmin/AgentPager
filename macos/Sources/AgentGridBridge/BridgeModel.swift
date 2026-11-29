@@ -12,6 +12,7 @@ final class BridgeModel {
     private(set) var serviceStatus = "正在启动"
     private(set) var hookInstalled = false
     private(set) var claudeHookInstalled = false
+    private(set) var antigravityHookInstalled = false
     private(set) var lastError: String?
     private(set) var pairingText = ""
     private(set) var recentEvents: [String] = []
@@ -21,6 +22,7 @@ final class BridgeModel {
     private var pairingSecret = Data()
     private let hookConfiguration = CodexHookConfiguration()
     private let claudeHookConfiguration = ClaudeHookConfiguration()
+    private let antigravityHookConfiguration = AntigravityHookConfiguration()
     private var rolloutObservation = CodexRolloutObservation()
     private var hookServer: HookBridgeServer?
     private var webSocketServer: WebSocketServer?
@@ -88,6 +90,7 @@ final class BridgeModel {
 
         refreshHookStatus()
         refreshClaudeHookStatus()
+        refreshAntigravityHookStatus()
         refreshUsage()
         handleRolloutObservation()
         refreshTask = Task { [weak self] in
@@ -163,6 +166,31 @@ final class BridgeModel {
         }
     }
 
+    func installAntigravityHooks() {
+        do {
+            let command = AntigravityHookInstaller.hookCommand(for: hookExecutableURL.path)
+            let change = try antigravityHookConfiguration.install(command: command)
+            if change.changed {
+                addEvent("Antigravity Hook 已安装")
+            }
+            refreshAntigravityHookStatus()
+        } catch {
+            lastError = "安装 Antigravity Hook 失败：\(error.localizedDescription)"
+        }
+    }
+
+    func uninstallAntigravityHooks() {
+        do {
+            let change = try antigravityHookConfiguration.uninstall()
+            if change.changed {
+                addEvent("AgentPager Antigravity Hook 已移除")
+            }
+            refreshAntigravityHookStatus()
+        } catch {
+            lastError = "卸载 Antigravity Hook 失败：\(error.localizedDescription)"
+        }
+    }
+
     func simulate(_ lifecycle: AgentLifecycle) {
         let now = Date()
         let task = TaskSnapshot(
@@ -232,6 +260,11 @@ final class BridgeModel {
             commit = catalog.accept(.claudeHook(hook))
             let task = catalog.projection().tasks.first { $0.id == hook.sessionID }
             projectSummary = task?.projectName ?? "Claude Code"
+            lifecycleSummary = task?.lifecycle.rawValue ?? ""
+        case let .antigravity(hook):
+            commit = catalog.accept(.antigravityHook(hook))
+            let task = catalog.projection().tasks.first { $0.id == hook.conversationId }
+            projectSummary = task?.projectName ?? "Antigravity"
             lifecycleSummary = task?.lifecycle.rawValue ?? ""
         }
         addEvent("\(projectSummary) · \(lifecycleSummary)")
@@ -320,6 +353,10 @@ final class BridgeModel {
 
     private func refreshClaudeHookStatus() {
         claudeHookInstalled = claudeHookConfiguration.isInstalled()
+    }
+
+    private func refreshAntigravityHookStatus() {
+        antigravityHookInstalled = antigravityHookConfiguration.isInstalled()
     }
 
     private func publishCatalog(focusedTaskIDOverride: String? = nil) {

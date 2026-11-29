@@ -93,6 +93,20 @@ struct BridgeMenuView: View {
             )
 
             Button {
+                model.installAntigravityHooks()
+            } label: {
+                Text(model.antigravityHookInstalled ? "修复 ANTIGRAVITY HOOK" : "安装 ANTIGRAVITY HOOK")
+                    .contentTransition(.interpolate)
+            }
+            .buttonStyle(PixelButtonStyle(accent: PixelTheme.green))
+            .animation(statusAnimation, value: model.antigravityHookInstalled)
+            .popoverOptionEntrance(
+                isPresented: menuAppeared,
+                reduceMotion: reduceMotion,
+                order: 2
+            )
+
+            Button {
                 openSettings()
                 NSApplication.shared.activate()
             } label: {
@@ -102,7 +116,7 @@ struct BridgeMenuView: View {
             .popoverOptionEntrance(
                 isPresented: menuAppeared,
                 reduceMotion: reduceMotion,
-                order: 2
+                order: 3
             )
 
             PixelDivider()
@@ -114,7 +128,7 @@ struct BridgeMenuView: View {
             .popoverOptionEntrance(
                 isPresented: menuAppeared,
                 reduceMotion: reduceMotion,
-                order: 3
+                order: 4
             )
         }
         .padding(17)
@@ -331,68 +345,96 @@ struct BridgeSettingsView: View {
     }
 
     private var hookView: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            SettingsTitle("Agent 生命周期 Hook")
-            PixelPanel {
-                VStack(alignment: .leading, spacing: 13) {
-                    Text("Codex")
-                        .font(.pixel(13, weight: .bold))
-                        .foregroundStyle(PixelTheme.cyan)
-                    ZStack(alignment: .leading) {
-                        InfoRow(
-                            label: "STATUS",
-                            value: model.hookInstalled ? "已安装" : "未安装",
-                            accent: model.hookInstalled ? PixelTheme.green : PixelTheme.amber
-                        )
-                        .id(model.hookInstalled)
-                        .transition(hookStatusTransition)
-                    }
-                    .animation(hookStatusAnimation, value: model.hookInstalled)
-                    Text("实时采集开始、工具、批准、完成和 Token；安装会保留现有 Hook，并在改写前备份。")
-                        .foregroundStyle(PixelTheme.muted)
-                        .lineSpacing(4)
-                    HStack(spacing: 10) {
-                        Button("安装或修复") { model.installHooks() }
-                            .buttonStyle(PixelButtonStyle(accent: PixelTheme.cyan))
-                        Button("卸载") { model.uninstallHooks() }
-                            .buttonStyle(PixelButtonStyle(accent: PixelTheme.red))
-                            .disabled(!model.hookInstalled)
-                    }
-                }
-            }
-            PixelPanel {
-                VStack(alignment: .leading, spacing: 13) {
-                    Text("Claude Code")
-                        .font(.pixel(13, weight: .bold))
-                        .foregroundStyle(PixelTheme.violet)
-                    ZStack(alignment: .leading) {
-                        InfoRow(
-                            label: "STATUS",
-                            value: model.claudeHookInstalled ? "已安装" : "未安装",
-                            accent: model.claudeHookInstalled ? PixelTheme.green : PixelTheme.amber
-                        )
-                        .id(model.claudeHookInstalled)
-                        .transition(hookStatusTransition)
-                    }
-                    .animation(hookStatusAnimation, value: model.claudeHookInstalled)
-                    Text("向 ~/.claude/settings.json 写入生命周期 Hook，覆盖开始、工具、权限、完成等事件；保留现有 Hook 并自动备份。")
-                        .foregroundStyle(PixelTheme.muted)
-                        .lineSpacing(4)
-                    HStack(spacing: 10) {
-                        Button("安装或修复") { model.installClaudeHooks() }
-                            .buttonStyle(PixelButtonStyle(accent: PixelTheme.violet))
-                        Button("卸载") { model.uninstallClaudeHooks() }
-                            .buttonStyle(PixelButtonStyle(accent: PixelTheme.red))
-                            .disabled(!model.claudeHookInstalled)
+        ScrollView(.vertical) {
+            VStack(alignment: .leading, spacing: 18) {
+                SettingsTitle("Agent 生命周期 Hook")
+                PixelPanel {
+                    VStack(alignment: .leading, spacing: 13) {
+                        Text("Codex")
+                            .font(.pixel(13, weight: .bold))
+                            .foregroundStyle(PixelTheme.cyan)
+                        ZStack(alignment: .leading) {
+                            InfoRow(
+                                label: "STATUS",
+                                value: model.hookInstalled ? "已安装" : "未安装",
+                                accent: model.hookInstalled ? PixelTheme.green : PixelTheme.amber
+                            )
+                            .id(model.hookInstalled)
+                            .transition(hookStatusTransition)
+                        }
+                        .animation(hookStatusAnimation, value: model.hookInstalled)
+                        Text("实时采集开始、工具、批准、完成和 Token；安装会保留现有 Hook，并在改写前备份。")
+                            .foregroundStyle(PixelTheme.muted)
+                            .lineSpacing(4)
+                        HStack(spacing: 10) {
+                            Button("安装或修复") { model.installHooks() }
+                                .buttonStyle(PixelButtonStyle(accent: PixelTheme.cyan))
+                            Button("卸载") { model.uninstallHooks() }
+                                .buttonStyle(PixelButtonStyle(accent: PixelTheme.red))
+                                .disabled(!model.hookInstalled)
+                        }
                     }
                 }
+                PixelPanel {
+                    VStack(alignment: .leading, spacing: 13) {
+                        Text("Claude Code")
+                            .font(.pixel(13, weight: .bold))
+                            .foregroundStyle(PixelTheme.violet)
+                        ZStack(alignment: .leading) {
+                            InfoRow(
+                                label: "STATUS",
+                                value: model.claudeHookInstalled ? "已安装" : "未安装",
+                                accent: model.claudeHookInstalled ? PixelTheme.green : PixelTheme.amber
+                            )
+                            .id(model.claudeHookInstalled)
+                            .transition(hookStatusTransition)
+                        }
+                        .animation(hookStatusAnimation, value: model.claudeHookInstalled)
+                        Text("向 ~/.claude/settings.json 写入生命周期 Hook，覆盖开始、工具、权限、完成等事件；保留现有 Hook 并自动备份。")
+                            .foregroundStyle(PixelTheme.muted)
+                            .lineSpacing(4)
+                        HStack(spacing: 10) {
+                            Button("安装或修复") { model.installClaudeHooks() }
+                                .buttonStyle(PixelButtonStyle(accent: PixelTheme.violet))
+                            Button("卸载") { model.uninstallClaudeHooks() }
+                                .buttonStyle(PixelButtonStyle(accent: PixelTheme.red))
+                                .disabled(!model.claudeHookInstalled)
+                        }
+                    }
+                }
+                PixelPanel {
+                    VStack(alignment: .leading, spacing: 13) {
+                        Text("Antigravity")
+                            .font(.pixel(13, weight: .bold))
+                            .foregroundStyle(PixelTheme.green)
+                        ZStack(alignment: .leading) {
+                            InfoRow(
+                                label: "STATUS",
+                                value: model.antigravityHookInstalled ? "已安装" : "未安装",
+                                accent: model.antigravityHookInstalled ? PixelTheme.green : PixelTheme.amber
+                            )
+                            .id(model.antigravityHookInstalled)
+                            .transition(hookStatusTransition)
+                        }
+                        .animation(hookStatusAnimation, value: model.antigravityHookInstalled)
+                        Text("向 ~/.gemini/config/hooks.json 写入生命周期 Hook，覆盖开始、推理、工具与完成事件；保留现有 Hook 并自动备份。")
+                            .foregroundStyle(PixelTheme.muted)
+                            .lineSpacing(4)
+                        HStack(spacing: 10) {
+                            Button("安装或修复") { model.installAntigravityHooks() }
+                                .buttonStyle(PixelButtonStyle(accent: PixelTheme.green))
+                            Button("卸载") { model.uninstallAntigravityHooks() }
+                                .buttonStyle(PixelButtonStyle(accent: PixelTheme.red))
+                                .disabled(!model.antigravityHookInstalled)
+                        }
+                    }
+                }
+                Text("Bridge 不在线时 Hook 自动放行，不会阻塞 Agent。")
+                    .font(.pixel(10))
+                    .foregroundStyle(PixelTheme.muted)
             }
-            Text("Bridge 不在线时 Hook 自动放行，不会阻塞 Agent。")
-                .font(.pixel(10))
-                .foregroundStyle(PixelTheme.muted)
-            Spacer()
+            .padding(28)
         }
-        .padding(28)
     }
 
     private var simulatorView: some View {

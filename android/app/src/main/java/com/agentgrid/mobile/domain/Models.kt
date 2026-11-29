@@ -13,6 +13,9 @@ enum class AgentSource {
 
     @SerialName("claudeCode")
     CLAUDE_CODE,
+
+    @SerialName("antigravity")
+    ANTIGRAVITY,
 }
 
 @Serializable

@@ -5,6 +5,7 @@ import Network
 public enum HookEnvelope: Sendable {
     case codex(CodexHookPayload)
     case claude(ClaudeHookPayload)
+    case antigravity(AntigravityHookPayload)
 }
 
 public final class HookBridgeServer: CodexPermissionResolving, @unchecked Sendable {
@@ -49,6 +50,8 @@ public final class HookBridgeServer: CodexPermissionResolving, @unchecked Sendab
         case .claude:
             let claudeDecision: ClaudePermissionDecision = decision == .allow ? .allow : .deny
             response = try? ClaudeHookOutput.permission(claudeDecision)
+        case .antigravity:
+            response = nil
         }
         guard let response else {
             entry.connection.cancel()
@@ -120,6 +123,12 @@ public final class HookBridgeServer: CodexPermissionResolving, @unchecked Sendab
             } else {
                 acknowledge(connection)
             }
+        case let .antigravity(payload):
+            eventHandler(.antigravity(payload))
+            respond(
+                connection,
+                with: AntigravityHookOutput.defaultResponse(for: payload.event)
+            )
         case nil:
             // 无法识别来源时按 Codex 兼容旧 CLI；解析失败则放行不阻塞。
             if let payload = try? JSONDecoder().decode(CodexHookPayload.self, from: data) {
@@ -151,7 +160,11 @@ public final class HookBridgeServer: CodexPermissionResolving, @unchecked Sendab
 
     private func acknowledge(_ connection: NWConnection) {
         // 空行响应：Codex 视为继续；Claude 视为 continue=true。两端都放行。
-        connection.send(content: Data("\n".utf8), completion: .contentProcessed { _ in
+        respond(connection, with: Data("\n".utf8))
+    }
+
+    private func respond(_ connection: NWConnection, with data: Data) {
+        connection.send(content: data, completion: .contentProcessed { _ in
             connection.cancel()
         })
     }
@@ -176,6 +189,12 @@ public final class HookBridgeServer: CodexPermissionResolving, @unchecked Sendab
             if let payloadData,
                let payload = try? JSONDecoder().decode(ClaudeHookPayload.self, from: payloadData) {
                 return .claude(payload)
+            }
+            return nil
+        case .antigravity:
+            if let payloadData,
+               let payload = try? JSONDecoder().decode(AntigravityHookPayload.self, from: payloadData) {
+                return .antigravity(payload)
             }
             return nil
         }

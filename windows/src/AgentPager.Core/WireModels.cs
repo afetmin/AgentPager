@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 
 namespace AgentPager.Core;
 
-public enum AgentSource { CodexDesktop, CodexCLI, ClaudeCode }
+public enum AgentSource { CodexDesktop, CodexCLI, ClaudeCode, Antigravity }
 public enum AgentLifecycle { Offline, Idle, Starting, Running, WaitingApproval, WaitingAnswer, Succeeded, Interrupted }
 public enum AgentActivity { Thinking, Reading, Searching, Editing, Executing, Testing, Browsing, Delegating }
 public enum TaskCapability { Approve, Deny, Answer, Interrupt, Retry }
@@ -230,6 +230,7 @@ internal sealed class WireEnumConverter<T> : JsonConverter<T> where T : struct, 
         {
             if (name == nameof(AgentSource.CodexCLI)) return "codexCLI";
             if (name == nameof(AgentSource.ClaudeCode)) return "claudeCode";
+            if (name == nameof(AgentSource.Antigravity)) return "antigravity";
         }
         return char.ToLowerInvariant(name[0]) + name[1..];
     }

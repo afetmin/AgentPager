@@ -3,6 +3,7 @@ package com.agentgrid.mobile
 import com.agentgrid.mobile.domain.AgentLifecycle
 import com.agentgrid.mobile.domain.AgentSource
 import com.agentgrid.mobile.domain.TaskSnapshot
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -23,6 +24,16 @@ class TaskSnapshotTest {
         )
 
         assertEquals(1_500, task.elapsedAt(now = 9_000))
+    }
+
+    @Test
+    fun `Antigravity 来源可按线协议名编解码`() {
+        val json = Json { ignoreUnknownKeys = true }
+        val encoded = json.encodeToString(AgentSource.serializer(), AgentSource.ANTIGRAVITY)
+        assertEquals("\"antigravity\"", encoded)
+
+        val decoded = json.decodeFromString(AgentSource.serializer(), "\"antigravity\"")
+        assertEquals(AgentSource.ANTIGRAVITY, decoded)
     }
 
     private fun task(

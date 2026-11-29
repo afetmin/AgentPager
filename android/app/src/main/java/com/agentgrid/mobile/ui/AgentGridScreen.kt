@@ -1097,10 +1097,12 @@ private fun lifecycleColor(
 private fun agentBadge(source: AgentSource): String = when (source) {
     AgentSource.CODEX_DESKTOP, AgentSource.CODEX_CLI -> "Codex"
     AgentSource.CLAUDE_CODE -> "Claude"
+    AgentSource.ANTIGRAVITY -> "AGY"
 }
 
 private fun agentBadgeColor(source: AgentSource): Color = when (source) {
     AgentSource.CLAUDE_CODE -> AgentGridColors.Violet
+    AgentSource.ANTIGRAVITY -> AgentGridColors.Green
     else -> AgentGridColors.Blue
 }
 
@@ -1108,6 +1110,7 @@ private fun agentOriginLabel(source: AgentSource): String = when (source) {
     AgentSource.CODEX_DESKTOP -> "ChatGPT.app"
     AgentSource.CODEX_CLI -> "Terminal"
     AgentSource.CLAUDE_CODE -> "Claude Code"
+    AgentSource.ANTIGRAVITY -> "Antigravity"
 }
 
 private fun activityText(activity: AgentActivity?): String = when (activity) {

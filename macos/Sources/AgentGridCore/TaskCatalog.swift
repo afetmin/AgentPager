@@ -67,6 +67,7 @@ public protocol CodexPermissionResolving: Sendable {
 public enum TaskCatalogInput: Sendable {
     case hook(CodexHookPayload, receivedAt: Date = .now)
     case claudeHook(ClaudeHookPayload, receivedAt: Date = .now)
+    case antigravityHook(AntigravityHookPayload, receivedAt: Date = .now)
     case rollout([CodexRolloutSignal])
     case synthetic(TaskSnapshot)
 }
@@ -97,6 +98,8 @@ public struct TaskCatalog: Sendable {
         case let .hook(hook, receivedAt):
             apply(hook, receivedAt: receivedAt)
         case let .claudeHook(hook, receivedAt):
+            apply(hook, receivedAt: receivedAt)
+        case let .antigravityHook(hook, receivedAt):
             apply(hook, receivedAt: receivedAt)
         case let .rollout(signals):
             for signal in signals.sorted(by: Self.signalOrder) {
@@ -305,6 +308,41 @@ public struct TaskCatalog: Sendable {
              .stopFailure:
             if task.lifecycle == .running {
                 requestsByTaskID.removeValue(forKey: hook.sessionID)
+            }
+        case nil:
+            break
+        }
+        store.upsert(task)
+    }
+
+    private mutating func apply(
+        _ hook: AntigravityHookPayload,
+        receivedAt: Date
+    ) {
+        let existing = store.tasks.first { $0.id == hook.conversationId }
+        let task = AntigravityEventReducer.task(
+            from: hook,
+            existing: existing,
+            now: receivedAt
+        )
+
+        switch hook.event {
+        case .preToolUse:
+            if AntigravityEventReducer.isAnswerTool(hook.toolCall?.name) {
+                requestsByTaskID[hook.conversationId] = PendingRequest(
+                    taskID: hook.conversationId,
+                    kind: .question,
+                    summary: AntigravityEventReducer.summary(from: hook.toolCall?.args)
+                        ?? hook.toolCall?.name
+                )
+            } else if task.lifecycle == .running {
+                requestsByTaskID.removeValue(forKey: hook.conversationId)
+            }
+        case .stop:
+            requestsByTaskID.removeValue(forKey: hook.conversationId)
+        case .sessionStart, .preInvocation, .postToolUse, .postInvocation:
+            if task.lifecycle == .running {
+                requestsByTaskID.removeValue(forKey: hook.conversationId)
             }
         case nil:
             break
